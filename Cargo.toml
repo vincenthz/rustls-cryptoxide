@@ -1,0 +1,82 @@
+[package]
+name = "rustls-cryptoxide"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "A rustls CryptoProvider implemented with cryptoxide and eccoxide (pure Rust, no C, no assembly)"
+keywords = ["tls", "rustls", "cryptoxide", "eccoxide", "crypto"]
+categories = ["cryptography", "network-programming"]
+exclude = ["compare"]
+
+[dependencies]
+rustls = { version = "0.23.43", default-features = false, features = [
+    "tls12",
+    "logging",
+] }
+cryptoxide = { version = "0.6.5", default-features = false, features = [
+    "aes-gcm",
+    "chacha",
+    "poly1305",
+    "sha2",
+    "hmac",
+    "ed25519",
+    "x25519",
+    "mlkem",
+] }
+#eccoxide = { version = "0.5", default-features = false, features = [
+#    "p256r1",
+#    "p384r1",
+#    "p521r1",
+#    "ecdsa",
+#    "table",
+#] }
+eccoxide = { version = "0.5", default-features = false, features = [
+    "p256r1",
+    "p384r1",
+    "p521r1",
+    "ecdsa",
+    "table",
+],
+git = "https://github.com/vincenthz/eccoxide" }
+getrandom = { version = "0.4", default-features = false }
+# Only pulled in by the `wasm-js` feature, to turn on its `web` feature; the
+# type itself already reaches this crate through rustls.
+rustls-pki-types = { version = "1.15", optional = true }
+
+[features]
+default = ["std"]
+# Turns on rustls' own `std` feature, which is what gives it a clock, the
+# process-default provider through `std::sync::OnceLock`, and the
+# `TicketRotator` that `Ticketer::new` is built on.
+#
+# Without it the crate needs only `core` and `alloc`.  rustls then wants a
+# `TimeProvider` (see `ClientConfig::builder_with_details`), and on a target
+# with no operating system getrandom wants a backend chosen with
+# `RUSTFLAGS='--cfg getrandom_backend="custom"'` (or `"rdrand"`, `"rndr"`,
+# `"efi_rng"`); see the README.
+std = ["rustls/std", "getrandom/std"]
+# Support for `wasm32-unknown-unknown`, which has neither an OS to ask for
+# randomness nor a clock: randomness comes from JavaScript's
+# `crypto.getRandomValues`, and the current time from `web-time`.
+wasm-js = ["std", "getrandom/wasm_js", "rustls-pki-types/web"]
+
+[dev-dependencies]
+webpki-roots = "1"
+# The interop tests run this provider against rustls' *ring* provider, in both
+# directions, so the record layer, key exchange and signature paths are checked
+# against an independent implementation rather than only against themselves.
+rustls = { version = "0.23.43", default-features = false, features = [
+    "std",
+    "tls12",
+    "ring",
+] }
+
+# These use `Ticketer::new`, which needs rustls' `TicketRotator`.
+[[example]]
+name = "server"
+required-features = ["std"]
+
+[[test]]
+name = "handshake"
+required-features = ["std"]
