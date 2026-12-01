@@ -1,11 +1,11 @@
-//! Key exchange: X25519 from `cryptoxide`, ECDH over the NIST prime curves
-//! from `eccoxide`, and ML-KEM — on its own and in hybrid with either of the
-//! two — also from `cryptoxide`.
+//! Key exchange: X25519 and ECDH over the NIST prime curves from `eccoxide`,
+//! and ML-KEM — on its own and in hybrid with either of the two — from
+//! `cryptoxide`.
 
 use alloc::boxed::Box;
 use core::fmt;
 
-use cryptoxide::x25519;
+use eccoxide::protocol::x25519;
 use rustls::crypto::{ActiveKeyExchange, SharedSecret, SupportedKxGroup};
 use rustls::ffdhe_groups::FfdheGroup;
 use rustls::{Error, NamedGroup, PeerMisbehaved};
@@ -37,8 +37,8 @@ impl SupportedKxGroup for X25519Group {
         let mut secret = [0u8; X25519_LEN];
         random::fill(&mut secret)?;
 
-        let secret = x25519::SecretKey::from(secret);
-        let public = x25519::base(&secret);
+        let secret = x25519::SecretKey::from_bytes(secret);
+        let public = secret.public_key().to_bytes();
 
         Ok(Box::new(X25519KeyExchange { secret, public }))
     }
@@ -60,29 +60,29 @@ impl fmt::Debug for X25519Group {
 
 struct X25519KeyExchange {
     secret: x25519::SecretKey,
-    public: x25519::PublicKey,
+    public: [u8; X25519_LEN],
 }
 
 impl ActiveKeyExchange for X25519KeyExchange {
     fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, Error> {
         let peer = <[u8; X25519_LEN]>::try_from(peer_pub_key)
-            .map(x25519::PublicKey::from)
+            .map(x25519::PublicKey::from_bytes)
             .map_err(|_| Error::from(PeerMisbehaved::InvalidKeyShare))?;
 
-        let shared = x25519::dh(&self.secret, &peer);
+        let shared = self.secret.diffie_hellman(&peer);
 
         // RFC 7748 section 6.1: an all-zero output means the peer sent a
         // low-order point.  Rejecting it is what makes X25519 in TLS
         // contributory.
-        if shared.as_ref().iter().all(|b| *b == 0) {
+        if !shared.was_contributory() {
             return Err(PeerMisbehaved::InvalidKeyShare.into());
         }
 
-        Ok(SharedSecret::from(shared.as_ref()))
+        Ok(SharedSecret::from(&shared.to_bytes()[..]))
     }
 
     fn pub_key(&self) -> &[u8] {
-        self.public.as_ref()
+        &self.public
     }
 
     fn group(&self) -> NamedGroup {
@@ -316,20 +316,20 @@ mod tests {
     /// RFC 7748 section 6.1 test vector.
     #[test]
     fn x25519_known_answer() {
-        let alice_priv = x25519::SecretKey::from([
+        let alice_priv = x25519::SecretKey::from_bytes([
             0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d, 0x3c, 0x16, 0xc1, 0x72, 0x51, 0xb2,
             0x66, 0x45, 0xdf, 0x4c, 0x2f, 0x87, 0xeb, 0xc0, 0x99, 0x2a, 0xb1, 0x77, 0xfb, 0xa5,
             0x1d, 0xb9, 0x2c, 0x2a,
         ]);
-        let bob_pub = x25519::PublicKey::from([
+        let bob_pub = x25519::PublicKey::from_bytes([
             0xde, 0x9e, 0xdb, 0x7d, 0x7b, 0x7d, 0xc1, 0xb4, 0xd3, 0x5b, 0x61, 0xc2, 0xec, 0xe4,
             0x35, 0x37, 0x3f, 0x83, 0x43, 0xc8, 0x5b, 0x78, 0x67, 0x4d, 0xad, 0xfc, 0x7e, 0x14,
             0x6f, 0x88, 0x2b, 0x4f,
         ]);
 
         assert_eq!(
-            x25519::dh(&alice_priv, &bob_pub).as_ref(),
-            &[
+            alice_priv.diffie_hellman(&bob_pub).to_bytes(),
+            [
                 0x4a, 0x5d, 0x9d, 0x5b, 0xa4, 0xce, 0x2d, 0xe1, 0x72, 0x8e, 0x3b, 0xf4, 0x80, 0x35,
                 0x0f, 0x25, 0xe0, 0x7e, 0x21, 0xc9, 0x47, 0xd1, 0x9e, 0x33, 0x76, 0xf0, 0x9b, 0x3c,
                 0x1e, 0x16, 0x17, 0x42,

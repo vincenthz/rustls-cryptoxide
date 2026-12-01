@@ -9,8 +9,8 @@ stack cross-compiles wherever `rustc` does.
 
 ```
 rustls-cryptoxide
-├── cryptoxide      SHA-2, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, ML-KEM
-├── eccoxide        ECDH and ECDSA on P-256, P-384, P-521
+├── cryptoxide      SHA-2, AES-GCM, ChaCha20-Poly1305, ML-KEM
+├── eccoxide        ECDH and ECDSA on P-256, P-384, P-521; X25519, Ed25519
 ├── getrandom       the OS entropy source
 └── rustls
     ├── rustls-webpki
@@ -103,13 +103,13 @@ hybrids to decline it, or to `ALL_KX_GROUPS` to add the bare ML-KEM groups.
 | `hmac::Hmac`                        | `cryptoxide::hmac`                                        |
 | `tls13::Hkdf`, `tls12::Prf`         | rustls' `HkdfUsingHmac` / `PrfUsingHmac` over that HMAC   |
 | `cipher::Tls13AeadAlgorithm`, `cipher::Tls12AeadAlgorithm` | `cryptoxide::aes_gcm`, `cryptoxide::chacha20poly1305` |
-| `SupportedKxGroup` (X25519)         | `cryptoxide::x25519`                                      |
+| `SupportedKxGroup` (X25519)         | `eccoxide::protocol::x25519`                              |
 | `SupportedKxGroup` (P-256/384/521)  | `eccoxide::curve::sec2`                                   |
 | `SupportedKxGroup` (ML-KEM, and the hybrids over it) | `cryptoxide::mlkem`, with the combiner in `src/pq.rs` |
 | `SignatureVerificationAlgorithm` (ECDSA) | `eccoxide::protocol::ecdsa`                          |
-| `SignatureVerificationAlgorithm` (Ed25519) | `cryptoxide::ed25519`                              |
+| `SignatureVerificationAlgorithm` (Ed25519) | `eccoxide::protocol::ed25519`                      |
 | `SignatureVerificationAlgorithm` (RSA) | `src/rsa/`, over a Montgomery `modexp` written here    |
-| `SigningKey` / `Signer`             | `eccoxide::protocol::ecdsa`, `cryptoxide::ed25519`        |
+| `SigningKey` / `Signer`             | `eccoxide::protocol::ecdsa`, `eccoxide::protocol::ed25519` |
 | `SecureRandom`                      | `getrandom`                                               |
 
 Two pieces are not simply taken from a dependency:

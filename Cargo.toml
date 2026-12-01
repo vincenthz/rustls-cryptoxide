@@ -20,8 +20,6 @@ cryptoxide = { version = "0.6.8", default-features = false, features = [
     "poly1305",
     "sha2",
     "hmac",
-    "ed25519",
-    "x25519",
     "mlkem",
 ] }
 eccoxide = { version = "0.5.1", default-features = false, features = [
@@ -29,6 +27,8 @@ eccoxide = { version = "0.5.1", default-features = false, features = [
     "p384r1",
     "p521r1",
     "ecdsa",
+    "ed25519",
+    "x25519",
     "table",
 ] }
 getrandom = { version = "0.4", default-features = false }

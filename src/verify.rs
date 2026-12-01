@@ -1,12 +1,12 @@
 //! Signature verification, as used for certificate chains and for handshake
 //! signatures.
 //!
-//! ECDSA comes from `eccoxide`, Ed25519 from `cryptoxide`, and RSA from
-//! this crate's own `rsa` module.
+//! ECDSA and Ed25519 come from `eccoxide`, and RSA from this crate's own
+//! `rsa` module.
 
 use core::fmt;
 
-use eccoxide::protocol::ecdsa;
+use eccoxide::protocol::{ecdsa, ed25519};
 use rustls::crypto::WebPkiSupportedAlgorithms;
 use rustls::pki_types::{
     alg_id, AlgorithmIdentifier, InvalidSignature, SignatureVerificationAlgorithm,
@@ -246,10 +246,12 @@ impl SignatureVerificationAlgorithm for Ed25519 {
         message: &[u8],
         signature: &[u8],
     ) -> Result<(), InvalidSignature> {
-        let public_key = <&[u8; 32]>::try_from(public_key).map_err(|_| InvalidSignature)?;
-        let signature = <&[u8; 64]>::try_from(signature).map_err(|_| InvalidSignature)?;
+        let public_key = <[u8; 32]>::try_from(public_key).map_err(|_| InvalidSignature)?;
+        let signature = <[u8; 64]>::try_from(signature).map_err(|_| InvalidSignature)?;
 
-        match cryptoxide::ed25519::verify(message, public_key, signature) {
+        let public_key = ed25519::PublicKey::from_bytes(public_key);
+        let signature = ed25519::Signature::from_bytes(signature);
+        match public_key.verify(message, &signature) {
             true => Ok(()),
             false => Err(InvalidSignature),
         }
@@ -258,7 +260,7 @@ impl SignatureVerificationAlgorithm for Ed25519 {
 
 impl fmt::Debug for Ed25519 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("ED25519 (cryptoxide)")
+        f.write_str("ED25519 (eccoxide)")
     }
 }
 

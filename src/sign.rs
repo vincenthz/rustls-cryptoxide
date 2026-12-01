@@ -1,7 +1,6 @@
 //! Loading private keys, and signing with them.
 //!
-//! ECDSA (P-256, P-384, P-521) comes from `eccoxide` and Ed25519 from
-//! `cryptoxide`. RSA signing is **not** supported: verification is, but
+//! ECDSA (P-256, P-384, P-521) and Ed25519 both come from `eccoxide`. RSA signing is **not** supported: verification is, but
 //! signing is a private-key operation that needs blinding and constant-time
 //! arithmetic this crate does not provide. A server or a client certificate
 //! used with this provider therefore needs an ECDSA or Ed25519 key.
@@ -14,6 +13,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
+use eccoxide::protocol::ed25519;
 use rustls::pki_types::{alg_id, PrivateKeyDer, SubjectPublicKeyInfoDer};
 use rustls::sign::{public_key_to_spki, Signer, SigningKey};
 use rustls::{Error, SignatureAlgorithm, SignatureScheme};
@@ -161,32 +161,38 @@ fn ed25519_from_der(der_key: &PrivateKeyDer<'_>) -> Option<Arc<dyn SigningKey>> 
     let seed = inner.read(der::OCTET_STRING)?;
     inner.end()?;
 
-    let seed = <&[u8; 32]>::try_from(seed).ok()?;
-    let (keypair, public) = cryptoxide::ed25519::keypair(seed);
+    let seed = <[u8; 32]>::try_from(seed).ok()?;
+    let keypair = ed25519::Keypair::from_seed(seed);
 
-    Some(Arc::new(Ed25519SigningKey { keypair, public }))
+    Some(Arc::new(Ed25519SigningKey {
+        keypair: Arc::new(keypair),
+    }))
 }
 
 // -------------------------------------------------------------------------
 // Ed25519
 // -------------------------------------------------------------------------
 
+/// The keypair caches the expanded secret and the public key, so it is shared
+/// with each [`Ed25519Signer`] rather than copied into it.
 struct Ed25519SigningKey {
-    keypair: [u8; cryptoxide::ed25519::KEYPAIR_LENGTH],
-    public: [u8; cryptoxide::ed25519::PUBLIC_KEY_LENGTH],
+    keypair: Arc<ed25519::Keypair>,
 }
 
 impl SigningKey for Ed25519SigningKey {
     fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>> {
         offered.contains(&SignatureScheme::ED25519).then(|| {
             Box::new(Ed25519Signer {
-                keypair: self.keypair,
+                keypair: self.keypair.clone(),
             }) as Box<dyn Signer>
         })
     }
 
     fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
-        Some(public_key_to_spki(&alg_id::ED25519, self.public))
+        Some(public_key_to_spki(
+            &alg_id::ED25519,
+            self.keypair.public().to_bytes(),
+        ))
     }
 
     fn algorithm(&self) -> SignatureAlgorithm {
@@ -201,12 +207,12 @@ impl fmt::Debug for Ed25519SigningKey {
 }
 
 struct Ed25519Signer {
-    keypair: [u8; cryptoxide::ed25519::KEYPAIR_LENGTH],
+    keypair: Arc<ed25519::Keypair>,
 }
 
 impl Signer for Ed25519Signer {
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
-        Ok(cryptoxide::ed25519::signature(message, &self.keypair).to_vec())
+        Ok(self.keypair.sign(message).to_bytes().to_vec())
     }
 
     fn scheme(&self) -> SignatureScheme {
