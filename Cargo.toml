@@ -14,7 +14,7 @@ rustls = { version = "0.23.46", default-features = false, features = [
     "tls12",
     "logging",
 ] }
-cryptoxide = { version = "0.6.8", default-features = false, features = [
+cryptoxide = { version = "0.6.9", default-features = false, features = [
     "aes-gcm",
     "chacha",
     "poly1305",
@@ -22,7 +22,7 @@ cryptoxide = { version = "0.6.8", default-features = false, features = [
     "hmac",
     "mlkem",
 ] }
-eccoxide = { version = "0.5.1", default-features = false, features = [
+eccoxide = { version = "0.6.0", default-features = false, features = [
     "p256r1",
     "p384r1",
     "p521r1",
